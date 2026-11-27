@@ -438,23 +438,27 @@ function mount(graph, root, stage, marker) {
     const drawingTools = element('div',methodSettings ?? selection,null,'cnl-edit-drawing-tools');
     const drawingActions = element('div',drawingTools,null,'cnl-edit-drawing-actions');
     const drawControls = cutout ? drawingActions : element('div',drawingActions,null,'cnl-edit-draw-controls');
-    const brush = button(drawControls,'补绘画笔',()=>{
+    const strokeControls = cutout ? drawControls : element('div',drawControls,null,'cnl-edit-stroke-controls');
+    const brush = button(strokeControls,'补绘画笔',()=>{
         previewingMask=false;
         tool=tool==='brush'?'':'brush';
         render();
     },'brush-line');
-    const reset = button(drawControls,'重置多边形',()=>{draft().polygon=structuredClone(DEFAULT_POLYGON);draft().extraPolygons=[];changed();},'restart-line');
-    const undoStroke = button(drawControls,cutout?'撤销标记':'撤销笔画',()=>{
+    const undoStroke = button(strokeControls,cutout?'撤销标记':'撤销笔画',()=>{
         if (cutout) draft().sam[draft().sam.mode==='bbox'?'boxes':'points'].pop();
         else draft().strokes[draft().position==='annotation'?'annotation':draft().maskKind].pop();
         changed();
     },'arrow-go-back-line');
-    button(drawControls,'清除标记',()=>{
+    button(strokeControls,'清除标记',()=>{
         if (cutout) {draft().sam.boxes=[];draft().sam.points=[];}
         else draft().strokes[draft().position==='annotation'?'annotation':draft().maskKind]=[];
         changed();
     },'eraser-line');
-    if (!cutout) drawControls.append(undoStroke);
+    const polygonReset = cutout ? null : element('div',drawControls,null,'cnl-edit-polygon-reset');
+    if (polygonReset) {
+        strokeControls.append(undoStroke);
+        button(polygonReset,'重置多边形',()=>{draft().polygon=structuredClone(DEFAULT_POLYGON);draft().extraPolygons=[];changed();},'restart-line');
+    }
     const previewMask = cutout ? null : button(drawingActions,'预览遮罩',()=>{
         previewingMask=!previewingMask;
         render();
@@ -689,7 +693,7 @@ function mount(graph, root, stage, marker) {
             previewMask.setAttribute('aria-pressed',String(previewingMask));
         }
         brushSize.hidden=!(annotation || tool==='brush' && !previewingMask);
-        reset.hidden=!polygon;
+        if (polygonReset) polygonReset.hidden=!polygon;
         canvas.hidden=!source;
         canvas.dataset.sampling=String(tool==='sample');
         if (text) {
@@ -822,7 +826,7 @@ app.registerExtension({
         const palette=element('style',document.head);
         palette.textContent='.cnl-image-editing,.cnl-image-stage-tabs,.cnl-edit-output,.cnl-edit-color-popup {'+BADGE_APP_PALETTE+'}';
         const style=element('link',document.head);
-        style.rel='stylesheet';style.href=new URL('./image_editing_app.css?v=20261127-mask-tool-order',import.meta.url).href;
+        style.rel='stylesheet';style.href=new URL('./image_editing_app.css?v=20261127-polygon-tool-divider',import.meta.url).href;
         const typography = element('link',document.head);
         typography.rel='stylesheet';typography.href=new URL('./workflow_app_typography.css?v=20261119-reference-controls',import.meta.url).href;
         const font=element('link',document.head);

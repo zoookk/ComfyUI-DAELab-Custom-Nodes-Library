@@ -85,7 +85,11 @@
 .cnl-edit-method-settings .cnl-edit-drawing-actions {
   display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px 16px;
 }
-.cnl-edit-draw-controls { display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
+.cnl-edit-draw-controls,.cnl-edit-stroke-controls { display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
+.cnl-edit-polygon-reset { display:flex; align-items:center; gap:6px; }
+.cnl-edit-polygon-reset::before {
+  content:''; width:1px; height:18px; margin-inline-start:2px; background:var(--badge-border);
+}
 .cnl-edit-mask-preview-action { margin-inline-start:auto; }
 .cnl-image-editing .cnl-edit-method-settings button:not([aria-pressed=true]) {
   border-color:transparent; background:transparent;
