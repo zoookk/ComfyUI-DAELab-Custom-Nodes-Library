@@ -1,5 +1,6 @@
 import { drawBrushStrokes } from './badge_selection_render.mjs';
 import { ensurePolygon } from './image_editing_model.mjs?v=20261119-local-edit';
+import { attachImageColorLoupe, COLOR_SAMPLE_CURSOR } from './image_color_loupe.mjs?v=20261127-card-proportions';
 
 const MARK = '#ff3555';
 const vertexRadius = 10;
@@ -24,9 +25,41 @@ function drawStroke(ctx, stroke, width, height, color) {
 export function createSelectionEditor(canvas, { update, sample }) {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const events = new AbortController();
+    canvas.style.setProperty('--cnl-color-sample-cursor',COLOR_SAMPLE_CURSOR);
+    const brushOutline = document.createElement('span');
+    brushOutline.className = 'cnl-edit-brush-outline';
+    brushOutline.hidden = true;
+    brushOutline.setAttribute('aria-hidden', 'true');
+    canvas.after(brushOutline);
     let image, draft, tool, editing, colorMask, colorSignature;
     let brushSize = .018;
     const commit = () => { draw(); update(); };
+    const loupe = attachImageColorLoupe(canvas,event=>image && tool==='sample' ? readPixel(event) : null);
+
+    function hideBrushOutline() {
+        brushOutline.hidden = true;
+    }
+
+    function showBrushOutline(event) {
+        if (!image || (tool !== 'brush' && tool !== 'annotation') || event.pointerType === 'touch') {
+            hideBrushOutline();
+            return;
+        }
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height || event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) {
+            hideBrushOutline();
+            return;
+        }
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        const diameter = (editing?.stroke?.size ?? brushSize) * Math.min(canvas.width, canvas.height);
+        brushOutline.style.left = canvas.offsetLeft + (event.clientX - rect.left) * width / rect.width + 'px';
+        brushOutline.style.top = canvas.offsetTop + (event.clientY - rect.top) * height / rect.height + 'px';
+        brushOutline.style.width = diameter * width / canvas.width + 'px';
+        brushOutline.style.height = diameter * height / canvas.height + 'px';
+        brushOutline.hidden = false;
+    }
 
     function mask() {
         const { width, height } = canvas;
@@ -141,6 +174,14 @@ export function createSelectionEditor(canvas, { update, sample }) {
         return [unit(event.clientX, rect.left, rect.width), unit(event.clientY, rect.top, rect.height)];
     }
 
+    function readPixel(event) {
+        const [u,v] = coordinates(event);
+        const x = Math.min(canvas.width-1,Math.floor(u*canvas.width));
+        const y = Math.min(canvas.height-1,Math.floor(v*canvas.height));
+        const [red,green,blue] = ctx.getImageData(x,y,1,1).data;
+        return {x,y,value:'#'+[red,green,blue].map(n=>n.toString(16).padStart(2,'0')).join('')};
+    }
+
     function vertex(at) {
         const rect = canvas.getBoundingClientRect();
         return draft.polygon?.findIndex(([x,y]) => Math.hypot((x-at[0])*rect.width, (y-at[1])*rect.height) <= vertexRadius) ?? -1;
@@ -161,15 +202,12 @@ export function createSelectionEditor(canvas, { update, sample }) {
 
     function begin(event) {
         if (!image || !draft || ['preview','mask-preview','none'].includes(tool) || ![0,2].includes(event.button)) return;
-        const at = coordinates(event);
         event.preventDefault();
         if (tool === 'sample') {
-            const read = makeCanvas(canvas.width,canvas.height).getContext('2d', { willReadFrequently: true });
-            read.drawImage(image,0,0);
-            const pixel = read.getImageData(Math.min(canvas.width-1,Math.floor(at[0]*canvas.width)),Math.min(canvas.height-1,Math.floor(at[1]*canvas.height)),1,1).data;
-            sample('#' + Array.from(pixel).slice(0,3).map(n=>n.toString(16).padStart(2,'0')).join(''));
+            sample(readPixel(event).value);
             return;
         }
+        const at = coordinates(event);
         if (tool === 'sam') {
             const negative = event.shiftKey || event.button === 2;
             if (draft.sam.mode === 'interactive') { draft.sam.points.push({at,negative}); commit(); return; }
@@ -196,6 +234,7 @@ export function createSelectionEditor(canvas, { update, sample }) {
     }
 
     function move(event) {
+        showBrushOutline(event);
         if (!editing) return;
         const at = coordinates(event);
         if (editing.kind === 'stroke') {
@@ -222,18 +261,23 @@ export function createSelectionEditor(canvas, { update, sample }) {
 
     for (const [name,callback] of [
         ['pointerdown',begin],['pointermove',move],['pointerup',end],
-        ['pointercancel',end],['contextmenu',event=>event.preventDefault()],
+        ['pointerenter',showBrushOutline],['pointerleave',hideBrushOutline],
+        ['pointercancel',() => { hideBrushOutline(); end(); }],['contextmenu',event=>event.preventDefault()],
     ]) canvas.addEventListener(name,callback,{signal:events.signal});
 
     return {
         draw,
         setImage(next) {
+            hideBrushOutline();
+            loupe.hide();
             editing = null;
             image = next;
             colorMask = null;
             if (next) { canvas.width = next.naturalWidth; canvas.height = next.naturalHeight; draw(); }
         },
         setView(next, nextTool, size) {
+            if (tool !== nextTool || brushSize !== size) hideBrushOutline();
+            if (nextTool !== 'sample') loupe.hide();
             draft = next;
             tool = nextTool;
             brushSize = size;
@@ -265,6 +309,6 @@ export function createSelectionEditor(canvas, { update, sample }) {
             sc.putImageData(data,0,0);
             return {mask:selection, guide,width,height};
         },
-        dispose() { events.abort(); },
+        dispose() { events.abort(); brushOutline.remove(); loupe.dispose(); },
     };
 }

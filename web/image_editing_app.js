@@ -7,12 +7,13 @@ import { localImageFromDrop } from './badge_image_drop_87.mjs?v=20260917-drop-1'
 import { queueBadge87 } from './badge_execution_87_queue.mjs?v=20260916-content-1';
 import { applyCompactGroupSelection, bindCompactGroupSelection, createCompactColorControl, createCompactThresholdControl } from './compact_color_group_controls.mjs';
 import { BADGE_APP_PALETTE } from './badge_ui_styles.mjs';
+import { attachBadgeColorPicker } from './badge_color_picker.mjs?v=20261127-card-proportions';
 import { captureGenerationHistory, generationLoadIdentity } from './generation_ui_model.mjs';
 import { accessModelReason, findAccessModel, loadModelAccess } from './model_access.mjs?v=20261119-model-matching';
 import { bindCreativeButton } from './vendor/generation-ui-shared/creative_button.mjs';
 import { bindCreativeField } from './vendor/generation-ui-shared/creative_field.mjs';
 import { REGION_KEY, BUILD_RESULTS_CHANGED, OUTPUT_ID, DEFAULT_POLYGON, EDIT_MODES, compileEdit, compileCutout, defaultDraft, ensurePolygon, imageKey, imageWidgetValue, installedRmbgModel, setPosition, sourceRef, validPolygon } from './image_editing_model.mjs?v=20261119-local-edit';
-import { createSelectionEditor } from './image_editing_selection.mjs?v=20261119-local-edit';
+import { createSelectionEditor } from './image_editing_selection.mjs?v=20261127-card-proportions';
 
 const ROOT = '[data-testid="linear-widgets"]';
 const RIGHT = '[data-testid="linear-right-panel"]';
@@ -329,18 +330,25 @@ function mount(graph, root, stage, marker) {
     ],()=>draft().position,value=>{
         setPosition(draft(),value);tool='';previewingMask=false;
     });
-    const maskTabs = cutout ? null : toggleRow(tools,'遮罩方式',[
+    const positionTools = cutout ? null : element('div',selection,null,'cnl-edit-position-tools');
+    const methodBar = positionTools && element('div',positionTools,null,'cnl-edit-method-bar');
+    const methodLabel = methodBar && element('span',methodBar,'遮罩方式','cnl-edit-level-label');
+    const maskTabs = cutout ? null : toggleRow(methodBar,'遮罩方式',[
         ['color','颜色','palette-line'],['polygon','多边形','pentagon-line'],
     ],()=>draft().maskKind,value=>{
         draft().maskKind=value;tool='';previewingMask=false;
         if (value==='polygon') ensurePolygon(draft());
     });
     scope?.row.classList.add('cnl-edit-position-choices');
-    maskTabs?.row.classList.add('cnl-edit-position-choices');
-    const colorTools = element('div',tools,null,'cnl-edit-color-tools');
+    maskTabs?.row.classList.add('cnl-edit-method-choices');
+    const annotationMethod = methodBar && element('span',methodBar,'画笔标注','cnl-edit-current-method');
+    const methodSettings = positionTools && element('div',positionTools,null,'cnl-edit-method-settings');
+    methodSettings?.setAttribute('role','group');
+    const colorTools = element('div',methodSettings ?? tools,null,'cnl-edit-color-tools');
     colorTools.setAttribute('role','group');
     colorTools.setAttribute('aria-label','颜色选区设置');
     const colorActions = element('div',colorTools,null,'cnl-edit-row cnl-edit-color-actions');
+    element('span',colorActions,'颜色组','cnl-edit-color-heading');
     const add = button(colorActions,'添加颜色',()=>{
         draft().colors.push({color:'#ffffff',threshold:30});
         activeColor=draft().colors.length-1;
@@ -353,16 +361,26 @@ function mount(graph, root, stage, marker) {
         changed();
         colorRows[activeColor].card.focus();
     },'delete-bin-line',true);
-    const sampleButton = button(colorActions,'从底图取色',()=>{
+    function setSampling(enabled) {
         previewingMask=false;
-        tool=tool==='sample'?'':'sample';
+        tool=enabled?'sample':'';
         render();
-        if (tool==='sample') canvas.scrollIntoView({block:'nearest'});
-    },'palette-line');
+    }
     const colorList = element('div',colorTools,null,'cnl-edit-color-list');
     colorList.setAttribute('role','listbox');
     colorList.setAttribute('aria-label','颜色组');
     let colorRows = [];
+    const colorPicker = cutout ? null : attachBadgeColorPicker(colorList,canvas,null,null,()=>active() && !panel.hidden && !colorTools.hidden,{
+        canPickFromImage:()=>Boolean(source),
+        pickFromImage(input) {
+            const index = colorRows.findIndex(row=>row.picker===input);
+            if (index < 0) return;
+            activeColor = index;
+            setSampling(true);
+            input.focus({preventScroll:true});
+            canvas.scrollIntoView({block:'nearest'});
+        },
+    });
 
     function createColorRow(group,index) {
         const card = element('div',null,null,'cnl-edit-color-card');
@@ -417,36 +435,42 @@ function mount(graph, root, stage, marker) {
     const rmbgState = element('p',tools,null,'cnl-edit-hint');
     const samTools = cutout ? toggleRow(selection,'SAM3 物体选取',[['bbox','框选'],['interactive','点选']],()=>draft().sam.mode,value=>{draft().sam.mode=value;}) : null;
     const negativeHint = samTools && element('span',samTools.row,'按住 Shift 键添加排除点','cnl-edit-hint');
-    const drawingTools = element('div',selection,null,'cnl-edit-drawing-tools');
+    const drawingTools = element('div',methodSettings ?? selection,null,'cnl-edit-drawing-tools');
     const drawingActions = element('div',drawingTools,null,'cnl-edit-drawing-actions');
-    const brush = button(drawingActions,'补绘画笔',()=>{
+    const drawControls = cutout ? drawingActions : element('div',drawingActions,null,'cnl-edit-draw-controls');
+    const brush = button(drawControls,'补绘画笔',()=>{
         previewingMask=false;
         tool=tool==='brush'?'':'brush';
         render();
     },'brush-line');
-    const previewMask = cutout ? null : button(drawingActions,'预览遮罩',()=>{
-        previewingMask=!previewingMask;
-        render();
-    });
-    panel.addEventListener('keydown',event=>{
-        if (event.key!=='Escape' || !previewingMask) return;
-        event.stopPropagation();
-        previewingMask=false;
-        render();
-        previewMask.focus();
-    },{signal});
-    const reset = button(drawingActions,'重置多边形',()=>{draft().polygon=structuredClone(DEFAULT_POLYGON);draft().extraPolygons=[];changed();},'restart-line');
-    button(drawingActions,cutout?'撤销标记':'撤销笔画',()=>{
+    const reset = button(drawControls,'重置多边形',()=>{draft().polygon=structuredClone(DEFAULT_POLYGON);draft().extraPolygons=[];changed();},'restart-line');
+    const undoStroke = button(drawControls,cutout?'撤销标记':'撤销笔画',()=>{
         if (cutout) draft().sam[draft().sam.mode==='bbox'?'boxes':'points'].pop();
         else draft().strokes[draft().position==='annotation'?'annotation':draft().maskKind].pop();
         changed();
     },'arrow-go-back-line');
-    button(drawingActions,'清除标记',()=>{
+    button(drawControls,'清除标记',()=>{
         if (cutout) {draft().sam.boxes=[];draft().sam.points=[];}
         else draft().strokes[draft().position==='annotation'?'annotation':draft().maskKind]=[];
         changed();
     },'eraser-line');
-    const size = field(element('input',drawingTools));
+    if (!cutout) drawControls.append(undoStroke);
+    const previewMask = cutout ? null : button(drawingActions,'预览遮罩',()=>{
+        previewingMask=!previewingMask;
+        render();
+    });
+    previewMask?.classList.add('cnl-edit-mask-preview-action');
+    panel.addEventListener('keydown',event=>{
+        if (event.key!=='Escape' || !previewingMask && tool!=='sample') return;
+        event.stopPropagation();
+        if (tool==='sample') {setSampling(false);return;}
+        previewingMask=false;
+        render();
+        previewMask.focus();
+    },{signal});
+    const brushSize = element('label',drawingTools,'画笔大小','cnl-edit-row cnl-edit-brush-size');
+    if (methodSettings) drawingTools.insertBefore(brushSize,drawingActions);
+    const size = field(element('input',brushSize));
     size.type='range';size.min='4';size.max='70';size.value='18';size.setAttribute('aria-label','画笔大小');size.title='画笔大小';
     size.addEventListener('input',render,{signal});
     const editor = createSelectionEditor(canvas,{update:changed,sample(value){
@@ -464,7 +488,13 @@ function mount(graph, root, stage, marker) {
         text.placeholder='输入希望修改的内容';text.setAttribute('aria-label','修改描述');
         text.addEventListener('input',()=>{draft().text=text.value;persist();},{signal});
     }
-    const replacement = operations ? makeUpload(operations,'上传替换图',value=>{if(active()){draft().replacement=value;changed();}},onError,events) : null;
+    const replacementBlock = operations && element('div',operations,null,'cnl-edit-base-preview cnl-edit-replacement');
+    const replacementPreview = replacementBlock && element('div',replacementBlock,null,'cnl-edit-replacement-preview');
+    const replacementToolbar = replacementBlock && element('div',replacementBlock,null,'cnl-edit-replacement-toolbar');
+    const replacementName = replacementToolbar && element('span',replacementToolbar,null,'cnl-edit-replacement-name');
+    const replacement = replacementToolbar ? makeUpload(replacementToolbar,'上传替换图',value=>{if(active()){draft().replacement=value;changed();}},onError,events,replacementBlock) : null;
+    if (replacement) replacement.filename.hidden = true;
+    let replacementPreviewKey;
     const replacementAssets = operations ? element('div',operations) : null;
     const refreshReplacement = replacementAssets ? previousResults(replacementAssets,'抠图成果',()=>
         (graph.extra[REGION_KEY].workspaces?.cutout?.history ?? []).map(result=>result.image),
@@ -623,9 +653,15 @@ function mount(graph, root, stage, marker) {
         selection.hidden = cutout && (!sam || !loaded);
         refreshInputs?.();
         mode?.refresh();scope?.refresh();maskTabs?.refresh();editTabs?.refresh();samTools?.refresh();
-        if(maskTabs)maskTabs.row.hidden=!mask;
+        if (positionTools) {
+            methodLabel.textContent = mask ? '遮罩方式' : '标注方式';
+            maskTabs.row.hidden = !mask;
+            annotationMethod.hidden = !annotation;
+            methodSettings.setAttribute('aria-label',annotation ? '画笔设置' : polygon ? '多边形设置' : '颜色选区设置');
+        }
         if(editTabs)for(const [value,control] of editTabs.buttons)control.hidden=!EDIT_MODES[item.position].includes(value);
         colorTools.hidden = !colorMode;
+        if (!enabled || !colorMode) colorPicker?.close();
         if (colorMode) {
             if (colorRows.length!==item.colors.length || colorRows.some((row,index)=>row.group!==item.colors[index])) {
                 colorRows=item.colors.map(createColorRow);
@@ -634,8 +670,6 @@ function mount(graph, root, stage, marker) {
             activeColor=Math.min(activeColor,item.colors.length-1);
             applyCompactGroupSelection(colorList,String(activeColor));
             remove.disabled=item.colors.length<=1;add.disabled=item.colors.length>=16;
-            sampleButton.disabled=!loaded;
-            sampleButton.setAttribute('aria-pressed',String(tool==='sample'));
         }
         if (modelIntro) modelIntro.textContent = sam
             ? 'Meta SAM3 按框选或点选分割指定物体，由 ComfyUI-SAM3 插件加载。权重采用 SAM License。'
@@ -654,16 +688,38 @@ function mount(graph, root, stage, marker) {
             previewMask.disabled=!loaded;
             previewMask.setAttribute('aria-pressed',String(previewingMask));
         }
-        size.hidden=!(annotation || tool==='brush' && !previewingMask);
+        brushSize.hidden=!(annotation || tool==='brush' && !previewingMask);
         reset.hidden=!polygon;
         canvas.hidden=!source;
+        canvas.dataset.sampling=String(tool==='sample');
         if (text) {
             text.hidden=item.edit!=='semantic';
             if (document.activeElement!==text && text.value!==item.text) text.value=item.text;
-            replacement.field.hidden=item.edit!=='replace';
-            replacementAssets.hidden=item.edit!=='replace';
-            if(item.edit==='replace')refreshReplacement();
-            replacement.filename.textContent=item.replacement?.filename || '';
+            const replacing = item.edit==='replace';
+            replacementBlock.hidden = replacementAssets.hidden = !replacing;
+            if (replacing) {
+                const ref = item.replacement;
+                const key = imageKey(ref);
+                if (key !== replacementPreviewKey) {
+                    replacementPreviewKey = key;
+                    replacementPreview.replaceChildren();
+                    replacementPreview.hidden = !ref;
+                    if (ref) {
+                        const image = addImage(replacementPreview,ref,'替换图预览');
+                        image.addEventListener('error',()=>{
+                            image.replaceWith(element('p',null,'无法预览替换图，请重新选择图片。','cnl-edit-hint'));
+                        },{once:true,signal});
+                    }
+                    const label = ref ? '更换替换图' : '上传替换图';
+                    replacementBlock.dataset.loaded = String(Boolean(ref));
+                    replacement.input.setAttribute('aria-label',label);
+                    replacement.field.title = ref ? label : '';
+                    replacement.title.hidden = replacement.icon.hidden = replacement.hint.hidden = Boolean(ref);
+                    replacementName.hidden = !ref;
+                    replacementName.textContent = replacementName.title = ref?.filename || '';
+                }
+                refreshReplacement();
+            }
             materialGrid.hidden=item.edit!=='material';
             for(const tile of materialGrid.children)tile.setAttribute('aria-pressed',String(tile.dataset.value===item.material));
         }
@@ -754,6 +810,7 @@ function mount(graph, root, stage, marker) {
         refreshMode(){if(panel.hidden===available())render();},
         dispose(){
             disposed=true;session.views.delete(render);events.abort();editor.dispose();releases.forEach(release=>release());
+            colorPicker?.dispose();
             panel.remove();outputPane.remove();
         },
     };
@@ -763,9 +820,9 @@ app.registerExtension({
     name:'DAELab.ImageEditingUI',
     setup() {
         const palette=element('style',document.head);
-        palette.textContent='.cnl-image-editing,.cnl-image-stage-tabs,.cnl-edit-output {'+BADGE_APP_PALETTE+'}';
+        palette.textContent='.cnl-image-editing,.cnl-image-stage-tabs,.cnl-edit-output,.cnl-edit-color-popup {'+BADGE_APP_PALETTE+'}';
         const style=element('link',document.head);
-        style.rel='stylesheet';style.href=new URL('./image_editing_app.css?v=20261127-color-row',import.meta.url).href;
+        style.rel='stylesheet';style.href=new URL('./image_editing_app.css?v=20261127-mask-tool-order',import.meta.url).href;
         const typography = element('link',document.head);
         typography.rel='stylesheet';typography.href=new URL('./workflow_app_typography.css?v=20261119-reference-controls',import.meta.url).href;
         const font=element('link',document.head);
