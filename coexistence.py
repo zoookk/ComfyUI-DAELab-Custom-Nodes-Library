@@ -163,6 +163,7 @@ def yielded_items(arbitration: dict) -> dict:
         "nodes": frozenset(node_id for node_id in CONTESTED_NODES if node_owners.get(node_id) != PACKAGE_ID),
         "routes": frozenset(key for key in CONTESTED_ROUTES if route_owners.get(key) != PACKAGE_ID),
         "prompt_optimization": prefix_entry.get("owner") != PACKAGE_ID,
+        "generation": arbitration.get("layerOwners", {}).get("generation") == "studio",
         "extensions": frozenset(name for name in CONTESTED_EXTENSIONS if extension_owners.get(name) != PACKAGE_ID),
     }
 
@@ -210,6 +211,7 @@ def register_frontend_yield_route(yield_state=None):
         state = yield_state if yield_state is not None else resolve_yield()
         names = sorted(state["extensions"]) if state else []
         body = "export const YIELDED_EXTENSIONS = " + json.dumps(names) + ";\n"
+        body += "export const YIELD_GENERATION = " + json.dumps(bool(state and state["generation"])) + ";\n"
         return web.Response(text=body, content_type="text/javascript")
 
     instance.routes.get("/daelab/coexistence.js")(_handler)

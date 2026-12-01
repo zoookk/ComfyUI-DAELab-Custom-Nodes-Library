@@ -1,3 +1,4 @@
+import {YIELD_GENERATION} from './coexistence_gate.js';
 import {createTableButton,tableTheme} from './table_controls.mjs?v=20261023-h3-size-r3';
 import {libtvTasks,clearLibTVTask} from './libtv_task_snapshots.mjs';
 import { app } from "/scripts/app.js";
@@ -154,6 +155,7 @@ function sync(node){
 }
 
 app.registerExtension({name:"DAELab.LibTV.Panel",beforeRegisterNodeDef(type,data){
+    if(data.name===TYPE&&YIELD_GENERATION)return;
     if(![TYPE,BATCH_TYPE].includes(data.name))return;
     for(const method of ["onNodeCreated","onConfigure","onAdded"]){const previous=type.prototype[method];type.prototype[method]=function(){
         const result=previous?.apply(this,arguments);

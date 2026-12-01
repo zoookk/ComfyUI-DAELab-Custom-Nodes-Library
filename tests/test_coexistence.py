@@ -104,6 +104,14 @@ class AuthorisationTests(unittest.TestCase):
 
 
 class YieldDecisionTests(unittest.TestCase):
+    def test_generation_layer_yields_only_to_explicit_studio_owner(self):
+        data = valid_arbitration()
+        self.assertTrue(coexistence.yielded_items(data)["generation"])
+        data["layerOwners"]["generation"] = "cnl"
+        self.assertFalse(coexistence.yielded_items(data)["generation"])
+        del data["layerOwners"]
+        self.assertFalse(coexistence.yielded_items(data)["generation"])
+
     def test_cnl_owned_node_is_not_yielded(self):
         state = coexistence.yielded_items(valid_arbitration())
         self.assertEqual(

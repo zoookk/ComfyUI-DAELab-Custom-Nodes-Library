@@ -4,3 +4,5 @@ const ownership = await import('/daelab/coexistence.js').catch(() => null);
 
 export const YIELDED_EXTENSIONS = Array.isArray(ownership?.YIELDED_EXTENSIONS)
     ? ownership.YIELDED_EXTENSIONS : [];
+
+export const YIELD_GENERATION = ownership?.YIELD_GENERATION === true;
