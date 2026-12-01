@@ -158,12 +158,13 @@ def yielded_items(arbitration: dict) -> dict:
     route_owners = _normalize_route_owners(arbitration.get("routeOwners", {}))
     extension_owners = arbitration.get("extensionOwners", {})
     prefix_entry = arbitration.get("routePrefixes", {}).get(PROMPT_OPTIMIZATION_PREFIX, {})
+    layer_owners = arbitration.get("layerOwners")
 
     return {
         "nodes": frozenset(node_id for node_id in CONTESTED_NODES if node_owners.get(node_id) != PACKAGE_ID),
         "routes": frozenset(key for key in CONTESTED_ROUTES if route_owners.get(key) != PACKAGE_ID),
         "prompt_optimization": prefix_entry.get("owner") != PACKAGE_ID,
-        "generation": arbitration.get("layerOwners", {}).get("generation") == "studio",
+        "generation": isinstance(layer_owners, dict) and layer_owners.get("generation") == "studio",
         "extensions": frozenset(name for name in CONTESTED_EXTENSIONS if extension_owners.get(name) != PACKAGE_ID),
     }
 

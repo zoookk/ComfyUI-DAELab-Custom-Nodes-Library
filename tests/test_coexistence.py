@@ -112,6 +112,14 @@ class YieldDecisionTests(unittest.TestCase):
         del data["layerOwners"]
         self.assertFalse(coexistence.yielded_items(data)["generation"])
 
+    def test_generation_keeps_legacy_owner_when_optional_layer_owners_is_not_a_mapping(self):
+        data = valid_arbitration()
+        for value in (None, [], "studio", True):
+            with self.subTest(value=value):
+                data["layerOwners"] = value
+                self.assertEqual(coexistence.validate_arbitration(data), [])
+                self.assertFalse(coexistence.yielded_items(data)["generation"])
+
     def test_cnl_owned_node_is_not_yielded(self):
         state = coexistence.yielded_items(valid_arbitration())
         self.assertEqual(
